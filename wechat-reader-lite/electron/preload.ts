@@ -72,5 +72,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Emoji download
   emoji: {
     download: (cdnUrl: string, md5?: string) => ipcRenderer.invoke('emoji:download', cdnUrl, md5)
+  },
+  test: {
+    pureDb: () => ipcRenderer.invoke('test:pure-db')
   }
 })

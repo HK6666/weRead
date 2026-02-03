@@ -10,6 +10,8 @@
   },
   "dependencies": {
     "benz-amr-recorder": "^1.1.5",
+    "better-sqlite3-multiple-ciphers": "^12.6.2",
+    "bindings": "^1.5.0",
     "electron-store": "^10.0.0",
     "fast-xml-parser": "^5.3.4",
     "koffi": "^2.9.0",
@@ -19,6 +21,7 @@
     "zustand": "^5.0.0"
   },
   "devDependencies": {
+    "@types/better-sqlite3": "^7.6.13",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^4.3.0",
