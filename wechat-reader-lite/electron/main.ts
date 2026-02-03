@@ -6,7 +6,9 @@ import { imageDecryptService } from './services/imageDecrypt'
 import { voiceService } from './services/voiceService'
 import { emojiService } from './services/emojiService'
 import { configService } from './services/config'
-import { checkPlatformSupport, getPlatformCapabilities, getUnsupportedMessage, isWindows, getPlatformName } from './services/platform'
+import { checkPlatformSupport, getPlatformCapabilities, getUnsupportedMessage, isWindows, isMac, getPlatformName } from './services/platform'
+import { databaseService } from './services/database'
+import { sqlCipherMacService } from './services/sqlcipherMac'
 
 let mainWindow: BrowserWindow | null = null
 
@@ -57,6 +59,7 @@ app.whenReady().then(() => {
 
 app.on('window-all-closed', () => {
   wcdbCore.close()
+  databaseService.close()
   if (process.platform !== 'darwin') app.quit()
 })
 
@@ -157,6 +160,66 @@ function registerIpcHandlers() {
       platform: getPlatformName(),
       capabilities: getPlatformCapabilities()
     }
+  })
+
+  // Mac Database Support
+  ipcMain.handle('db:checkSQLCipher', async () => {
+    if (!isMac) {
+      return {
+        installed: false,
+        error: '仅在Mac平台可用'
+      }
+    }
+    return await sqlCipherMacService.checkInstallation()
+  })
+
+  ipcMain.handle('db:testConnectionUnified', async (_, dbPath, key, wxid) => {
+    return await databaseService.testConnection({ dbPath, hexKey: key, wxid })
+  })
+
+  ipcMain.handle('db:openUnified', async (_, dbPath, key, wxid) => {
+    return await databaseService.open({ dbPath, hexKey: key, wxid })
+  })
+
+  ipcMain.handle('db:closeUnified', () => {
+    databaseService.close()
+    return true
+  })
+
+  ipcMain.handle('db:isConnectedUnified', () => {
+    return databaseService.checkConnection()
+  })
+
+  ipcMain.handle('db:getSessionsUnified', async () => {
+    return await databaseService.getSessions()
+  })
+
+  ipcMain.handle('db:getMessagesUnified', async (_, sessionId, limit, offset) => {
+    return await databaseService.getMessages(sessionId, limit, offset)
+  })
+
+  ipcMain.handle('db:getMessageCountUnified', async (_, sessionId) => {
+    return await databaseService.getMessageCount(sessionId)
+  })
+
+  // Key Manual Input Support
+  ipcMain.handle('key:validate', async (_, hexKey: string) => {
+    // 验证密钥格式：64位十六进制字符串
+    if (!hexKey || typeof hexKey !== 'string') {
+      return { valid: false, error: '密钥不能为空' }
+    }
+    
+    if (hexKey.length !== 64) {
+      return { valid: false, error: '密钥长度必须为64位' }
+    }
+    
+    // 检查是否全为十六进制字符
+    const hexPattern = /^[0-9a-fA-F]+$/
+    if (!hexPattern.test(hexKey)) {
+      return { valid: false, error: '密钥必须只包含十六进制字符(0-9, a-f, A-F)' }
+    }
+    
+    return { valid: true }
   })
 
   // Image decryption

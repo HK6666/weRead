@@ -480,18 +480,81 @@ export class KeyService {
       if (resolved) return resolved
     }
 
-    const userProfile = process.env.USERPROFILE
-    if (!userProfile) return null
-    const roots = [
-      join(userProfile, 'Documents', 'xwechat_files'),
-      join(userProfile, 'Documents', 'WeChat Files')
-    ]
-    for (const root of roots) {
-      if (!existsSync(root)) continue
-      const candidates = this.listAccountDirs(root)
-      if (candidates.length) return candidates[0]
+    // Windows路径
+    if (process.platform === 'win32') {
+      const userProfile = process.env.USERPROFILE
+      if (!userProfile) return null
+      const roots = [
+        join(userProfile, 'Documents', 'xwechat_files'),
+        join(userProfile, 'Documents', 'WeChat Files')
+      ]
+      for (const root of roots) {
+        if (!existsSync(root)) continue
+        const candidates = this.listAccountDirs(root)
+        if (candidates.length) return candidates[0]
+      }
     }
+    
+    // Mac路径
+    if (process.platform === 'darwin') {
+      const home = process.env.HOME
+      if (!home) return null
+      const roots = [
+        // 新版微信（沙盒模式）
+        join(home, 'Library', 'Containers', 'com.tencent.xinWeChat', 
+             'Data', 'Library', 'Application Support', 'com.tencent.xinWeChat'),
+        // 旧版微信（非沙盒）
+        join(home, 'Library', 'Application Support', 'com.tencent.xinWeChat')
+      ]
+      for (const root of roots) {
+        if (!existsSync(root)) continue
+        // Mac版微信数据格式不同，直接检查子目录
+        const candidates = this.listMacAccountDirs(root)
+        if (candidates.length) return candidates[0]
+      }
+    }
+    
     return null
+  }
+
+  /**
+   * Mac版微信账号目录查找
+   */
+  private listMacAccountDirs(rootDir: string): string[] {
+    try {
+      const entries = readdirSync(rootDir)
+      const accountDirs: string[] = []
+      
+      for (const entry of entries) {
+        const fullPath = join(rootDir, entry)
+        try {
+          if (!statSync(fullPath).isDirectory()) continue
+        } catch { continue }
+
+        // Mac版微信以微信版本号为目录名（如：2.0b4.0.9）
+        // 我们需要进入这些目录查找账号数据
+        if (/^\d+\.\d+/.test(entry)) {
+          // 检查该版本目录下是否有账号数据
+          const subEntries = readdirSync(fullPath)
+          for (const subEntry of subEntries) {
+            const subPath = join(fullPath, subEntry)
+            try {
+              if (!statSync(subPath).isDirectory()) continue
+            } catch { continue }
+            
+            // 检查是否是账号目录（通常以wxid_开头或纯数字）
+            if (this.isPotentialAccountName(subEntry)) {
+              // 检查是否包含图片存储
+              if (this.isAccountDir(subPath)) {
+                accountDirs.push(subPath)
+              }
+            }
+          }
+        }
+      }
+      
+      return accountDirs.sort()
+    } catch { return [] }
   }
 
   private findTemplateDatFiles(rootDir: string): string[] {
